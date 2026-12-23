@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Modal from './Modal';
 import { dimensions } from './RecceDetail';
-import { removalExpired } from '@/lib/dates';
+import { addCalendarDays, daysBetweenCalendarDates, formatRemovalDate, indiaDate, removalExpired } from '@/lib/dates';
 
 export default function InstallationMapping({ asset, data, user, onClose, onSave, onUpload }) {
   const [photoId, setPhotoId] = useState(asset.entries[0].id);
@@ -58,10 +58,31 @@ export default function InstallationMapping({ asset, data, user, onClose, onSave
     try { await onSave({ project_id: asset.project.id, photo_id: photoId, file_id: fileId }); } catch (error) { setError(error.message); } finally { setBusy(''); }
   }
 
+  function changeExpiryDays(value) {
+    setExpiryDays(value);
+    if (value === '') {
+      setRemovalDate('');
+    } else if (/^[1-9]\d*$/.test(value) && Number(value) <= 36500) {
+      setRemovalDate(addCalendarDays(indiaDate(), Number(value)));
+    } else {
+      setRemovalDate('');
+    }
+  }
+
+  function changeRemovalDate(value) {
+    setRemovalDate(value);
+    if (!value) {
+      setExpiryDays('');
+      return;
+    }
+    const days = daysBetweenCalendarDates(indiaDate(), value);
+    setExpiryDays(days !== null && days >= 1 && days <= 36500 ? String(days) : '');
+  }
+
   async function upload() {
     const file = picked;
     if (!file) { setError('Choose an installation image first.'); return; }
-    if (!removalDate || !/^\d{4}-\d{2}-\d{2}$/.test(removalDate)) { setError('Choose the planned removal date before uploading.'); return; }
+    if (!removalDate || formatRemovalDate(removalDate) === 'Not specified') { setError('Enter project expiry in days or choose a valid planned removal date.'); return; }
     if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type) || file.size > 15 * 1024 * 1024) { setError('Choose a JPEG, PNG, WebP, or GIF image smaller than 15 MB.'); return; }
     if ((!/^[1-9]\d*$/.test(expiryDays) || Number(expiryDays) > 36500)) { setError('Enter project expiry as a whole number from 1 to 36500 days.'); return; }
     setBusy('upload'); setError('');
@@ -91,7 +112,7 @@ export default function InstallationMapping({ asset, data, user, onClose, onSave
         </>}
         <input ref={input} hidden disabled={!!busy} type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => { choose(event.target.files[0] || null); event.target.value = ''; }} />
       </div>
-        <div className="form-grid"><label className="block text-xs font-semibold mb-3">Project expiry in days<input type="number" min="1" max="36500" step="1" value={expiryDays} disabled={!!busy} onChange={event => setExpiryDays(event.target.value)} placeholder="e.g. 30" className="mt-1 block w-full border rounded-xl p-2 text-sm" /><span className="block mt-1 font-normal">Planned duration. Removal date controls automatic unlinking.</span></label><label className="full">Removal date (planned)<input type="date" value={removalDate} disabled={!!busy} onChange={event => setRemovalDate(event.target.value)} /></label></div>
+        <div className="form-grid"><label className="block text-xs font-semibold mb-3">Project expiry in days<input type="number" min="1" max="36500" step="1" value={expiryDays} disabled={!!busy} onChange={event => changeExpiryDays(event.target.value)} placeholder="e.g. 30" className="mt-1 block w-full border rounded-xl p-2 text-sm" /><span className="block mt-1 font-normal">Enter either value. The other is calculated from the installation date in IST.</span></label><label className="full">Removal date (planned)<input type="date" value={removalDate} disabled={!!busy} min={addCalendarDays(indiaDate(), 1)} onChange={event => changeRemovalDate(event.target.value)} /></label></div>
         <p>Installation date and time are recorded automatically when uploaded.</p>
         <button type="button" className="secondary"         disabled={!!busy || !picked} onClick={upload}>{busy === 'upload' ? 'Uploading…' : 'Upload to this project'}</button>
         <p>Upload first, then save the mapping to link it to the recce entry.</p>
